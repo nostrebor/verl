@@ -63,10 +63,21 @@ class SFTTensorCollator:
 
         tensor_keys = set().union(*(d.keys() for d in batch))
 
-        # Handle tensor values by creating a NestedTensor.
+        # _verl_pr5886_fix_v2: flatten 2D per-sample position_ids to 1D so the
+        # nested tensor is 2D (bs, jagged), dodging PyTorch's broken 3D jagged
+        # to_padded_tensor/unbind. Engine auto-detects num_pos_components from
+        # position_ids.values().numel() / input_ids.values().numel(); no
+        # metadata flag needed (NonTensorStack doesn't compare to int cleanly).
+        num_pos_components = 0
+        first_pos = batch[0].get("position_ids") if batch else None
+        if isinstance(first_pos, torch.Tensor) and first_pos.dim() == 2:
+            num_pos_components = first_pos.shape[0]
+
         for key in tensor_keys:
             if isinstance(batch[0][key], torch.Tensor):
                 tensors = [item[key] for item in batch]
+                if key == "position_ids" and num_pos_components > 0:
+                    tensors = [t.T.contiguous().flatten() for t in tensors]
                 final_batch[key] = torch.nested.as_nested_tensor(tensors, layout=torch.jagged)
             else:
                 tensors = [NonTensorData(item.get(key)) for item in batch]

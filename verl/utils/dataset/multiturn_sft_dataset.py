@@ -30,7 +30,15 @@ from omegaconf import DictConfig, ListConfig
 from torch.utils.data import Dataset
 from transformers import PreTrainedTokenizer, ProcessorMixin
 
-from verl.models.transformers.qwen2_vl import get_rope_index
+from verl.models.transformers.qwen2_vl import get_rope_index as _qwen2_get_rope_index
+from verl.models.transformers.qwen3_vl import get_rope_index as _qwen3_get_rope_index
+
+
+def get_rope_index(processor, **kwargs):
+    """_verl_rope_dispatch: route to qwen2_vl or qwen3_vl get_rope_index."""
+    if "Qwen3VL" in type(processor).__name__:
+        return _qwen3_get_rope_index(processor, **kwargs)
+    return _qwen2_get_rope_index(processor, **kwargs)
 from verl.utils import hf_tokenizer
 from verl.utils.chat_template import apply_chat_template, extract_system_prompt_and_generation
 from verl.utils.dataset.dataset_utils import DatasetPadMode

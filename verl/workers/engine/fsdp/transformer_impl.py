@@ -955,10 +955,24 @@ class FSDPEngineWithLMHead(FSDPEngine):
                     input_ids, padding=pad_token_id, output_size=(batch_size, max_seq_len)
                 )
 
-                if position_ids.dim() == 3:
+                # _verl_pr5886_fix_v3: auto-detect num_pos_components from nested
+                # position_ids values vs total tokens. Uses seq_len_effective which
+                # was computed before input_ids got converted to padded (strided);
+                # position_ids is still nested at this point so .values() is safe.
+                num_pos_components = 0
+                if position_ids.is_nested and position_ids.dim() == 2:
+                    total_nnz = int(seq_len_effective.sum().item())
+                    if total_nnz > 0:
+                        num_pos_components = position_ids.values().numel() // total_nnz
+                if num_pos_components > 1:
+                    position_ids = torch.nested.to_padded_tensor(
+                        position_ids, padding=0,
+                        output_size=(batch_size, max_seq_len * num_pos_components),
+                    ).view(batch_size, max_seq_len, num_pos_components).permute(2, 0, 1)
+                elif position_ids.dim() == 3:
                     position_ids = torch.nested.to_padded_tensor(
                         position_ids, padding=0, output_size=(batch_size, 4, max_seq_len)
-                    ).transpose(0, 1)  # (4, batch_size, max_seq_len)
+                    ).transpose(0, 1)
                 else:
                     position_ids = torch.nested.to_padded_tensor(
                         position_ids, padding=0, output_size=(batch_size, max_seq_len)
